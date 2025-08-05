@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Manicure-web</title>
+    <!-- Tailwind CSS CDN para estilização -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+    </style>
+</head>
+<body class="bg-gray-100 flex flex-col min-h-screen">
+
+    <!-- Header -->
+    <header class="bg-white shadow-md p-4">
+        <div class="container mx-auto flex justify-between items-center">
+            <h1 class="text-2xl font-bold text-gray-800">Manicure-web</h1>
+            <nav class="flex items-center space-x-6">
+                <button id="show-home" class="text-gray-600 hover:text-gray-900 transition-colors">Serviços</button>
+                <button id="show-admin-link" class="text-gray-600 hover:text-gray-900 transition-colors">Área do Lojista</button>
+                <div class="relative">
+                    <button id="show-cart" class="text-gray-600 hover:text-gray-900 transition-colors relative">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.182 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
+                        </svg>
+                        <span id="cart-count" class="absolute -top-2 -right-2 bg-red-500 text-white text-xs rounded-full h-5 w-5 flex items-center justify-center">0</span>
+                    </button>
+                </div>
+            </nav>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-grow container mx-auto p-8">
+        <div id="app-container" class="bg-white rounded-lg shadow-xl p-6">
+            <!-- Conteúdo será injetado aqui pelo JavaScript -->
+        </div>
+    </main>
+
+    <!-- Modal de Mensagem -->
+    <div id="message-modal" class="fixed inset-0 bg-gray-600 bg-opacity-50 hidden items-center justify-center z-50">
+        <div class="bg-white rounded-lg shadow-2xl p-6 m-4 max-w-sm w-full">
+            <div class="flex justify-between items-center mb-4">
+                <h3 id="message-title" class="text-lg font-bold"></h3>
+                <button id="close-modal" class="text-gray-400 hover:text-gray-600">&times;</button>
+            </div>
+            <p id="message-content" class="text-gray-700"></p>
+        </div>
+    </div>
+
+    <!-- Modal de Login Admin -->
+    <div id="admin-login-modal" class="fixed inset-0 bg-gray-600 bg-opacity-50 hidden items-center justify-center z-50">
+        <div class="bg-white rounded-lg shadow-2xl p-6 m-4 max-w-sm w-full">
+            <h3 class="text-lg font-bold mb-4">Acesso à Área do Lojista</h3>
+            <p class="text-gray-700 mb-4">Por favor, insira a senha para continuar. (Senha: <span class="font-bold text-blue-600">Pergunte ao desenvolvedor</span>)</p>
+            <input type="password" id="admin-password" class="w-full px-4 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 mb-4" placeholder="Senha">
+            <div class="flex justify-end space-x-2">
+                <button id="cancel-admin-login" class="px-4 py-2 bg-gray-300 rounded-md hover:bg-gray-400 transition-colors">Cancelar</button>
+                <button id="confirm-admin-login" class="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors">Entrar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- JavaScript -->
+    <script>
+        // Array de produtos inicial
+        let products = [
+            { id: 1, name: 'Mão', description: 'Camiseta de algodão, ideal para o dia a dia.', price: 9.90, imageUrl: 'https://placehold.co/400x400/1e40af/ffffff?text=Mão' },
+            { id: 2, name: 'Pé', description: 'Jeans de alta qualidade com corte skinny.', price: 14.90, imageUrl: 'https://placehold.co/400x400/1e40af/ffffff?text=Pé' },
+            { id: 3, name: 'Pé e Mão', description: 'Jaqueta de couro sintético, estilosa e moderna.', price: 29.90, imageUrl: 'https://placehold.co/400x400/1e40af/ffffff?text=Pé e Mão' },
+            { id: 4, name: 'Vestido Florido', description: 'Vestido leve com estampa floral, perfeito para o verão.', price: 89.90, imageUrl: 'https://placehold.co/400x400/1e40af/ffffff?text=Vestido+Florido' }
+        ];
+
+        // Variáveis de estado do aplicativo
+        let cart = [];
+        let orders = [];
+        let currentPage = 'home';
+        let nextProductId = products.length > 0 ? Math.max(...products.map(p => p.id)) + 1 : 1;
+        let editingProduct = null;
+
+        // Elementos DOM
+        const appContainer = document.getElementById('app-container');
+        const showHomeBtn = document.getElementById('show-home');
+        const showCartBtn = document.getElementById('show-cart');
+        const showAdminLink = document.getElementById('show-admin-link');
+        const cartCountSpan = document.getElementById('cart-count');
+
+        // Modal de Mensagem
+        const messageModal = document.getElementById('message-modal');
+        const messageTitle = document.getElementById('message-title');
+        const messageContent = document.getElementById('message-content');
+        const closeModalBtn = document.getElementById('close-modal');
+
+        // Modal de Login Admin
+        const adminLoginModal = document.getElementById('admin-login-modal');
+        const adminPasswordInput = document.getElementById('admin-password');
+        const confirmAdminLoginBtn = document.getElementById('confirm-admin-login');
+        const cancelAdminLoginBtn = document.getElementById('cancel-admin-login');
+        const adminPassword = '90548256Rb@'; // Senha para o painel de admin
+
+        // --- Funções de Renderização da Interface ---
+
+        function showMessage(title, content) {
+            messageTitle.textContent = title;
+            messageContent.textContent = content;
+            messageModal.classList.remove('hidden');
+            messageModal.classList.add('flex');
+        }
+
+        function renderHomePage() {
+            currentPage = 'home';
+            appContainer.innerHTML = `
+                <h2 class="text-3xl font-bold mb-6 text-gray-800">Nosso Catálogo</h2>
+                <div id="product-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                    ${products.map(product => `
+                        <div class="bg-gray-50 rounded-xl shadow-lg p-4 flex flex-col justify-between">
+                            <img src="${product.imageUrl}" alt="${product.name}" class="rounded-xl mb-4 w-full h-48 object-cover">
+                            <div>
+                                <h3 class="text-xl font-semibold mb-2">${product.name}</h3>
+                                <p class="text-gray-600 mb-4">${product.description}</p>
+                                <div class="flex justify-between items-center">
+                                    <span class="text-2xl font-bold text-green-600">R$ ${product.price.toFixed(2)}</span>
+                                    <button onclick="addToCart(${product.id})" class="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors">
+                                        Adicionar ao Carrinho
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+        }
+
+        function updateCartCount() {
+            cartCountSpan.textContent = cart.length;
+        }
+
+        function renderCartPage() {
+            currentPage = 'cart';
+            let cartTotal = cart.reduce((total, item) => total + item.price * item.quantity, 0);
+
+            appContainer.innerHTML = `
+                <h2 class="text-3xl font-bold mb-6 text-gray-800">Seu Carrinho</h2>
+                <div id="cart-list" class="space-y-4">
+                    ${cart.length > 0 ? cart.map(item => `
+                        <div class="flex items-center justify-between bg-gray-50 rounded-xl p-4 shadow-sm">
+                            <div class="flex items-center space-x-4">
+                                <img src="${item.imageUrl}" alt="${item.name}" class="w-16 h-16 rounded-lg object-cover">
+                                <div>
+                                    <h4 class="font-bold text-lg">${item.name}</h4>
+                                    <p class="text-gray-600">R$ ${item.price.toFixed(2)} x ${item.quantity}</p>
+                                </div>
+                            </div>
+                            <button onclick="removeFromCart(${item.id})" class="bg-red-500 text-white px-3 py-1 rounded-lg hover:bg-red-600 transition-colors">
+                                Remover
+                            </button>
+                        </div>
+                    `).join('') : '<p class="text-center text-gray-500">Seu carrinho está vazio.</p>'}
+                </div>
+                ${cart.length > 0 ? `
+                    <div class="mt-8 pt-4 border-t border-gray-200">
+                        <div class="flex justify-between items-center text-2xl font-bold mb-4">
+                            <span>Total:</span>
+                            <span>R$ ${cartTotal.toFixed(2)}</span>
+                        </div>
+                        <button onclick="renderCheckoutForm()" class="w-full bg-green-600 text-white px-6 py-3 rounded-lg font-bold text-xl hover:bg-green-700 transition-colors">
+                            Finalizar Compra
+                        </button>
+                    </div>
+                ` : ''}
+            `;
+        }
+        
+        function renderCheckoutForm() {
+            currentPage = 'checkout';
+            let cartTotal = cart.reduce((total, item) => total + item.price * item.quantity, 0);
+            appContainer.innerHTML = `
+                <h2 class="text-3xl font-bold mb-6 text-gray-800">Finalizar Compra</h2>
+                <form id="checkout-form" class="space-y-4 bg-gray-50 rounded-xl shadow-lg p-6">
+                    <div>
+                        <label for="customer-name" class="block text-gray-700">Seu Nome Completo</label>
+                        <input type="text" id="customer-name" class="w-full mt-1 px-4 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500" required>
+                    </div>
+                    <div>
+                        <label for="customer-phone" class="block text-gray-700">Telefone (com DDD)</label>
+                        <input type="tel" id="customer-phone" class="w-full mt-1 px-4 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500" required>
+                    </div>
+                    <div class="mt-4 pt-4 border-t border-gray-200">
+                        <div class="flex justify-between items-center text-xl font-bold mb-4">
+                            <span>Total do Pedido:</span>
+                            <span>R$ ${cartTotal.toFixed(2)}</span>
+                        </div>
+                        <div class="flex space-x-4">
+                            <button type="button" onclick="renderCartPage()" class="w-full bg-gray-400 text-white px-6 py-3 rounded-lg font-bold text-xl hover:bg-gray-500 transition-colors">
+                                Voltar para o Carrinho
+                            </button>
+                            <button type="submit" class="w-full bg-green-600 text-white px-6 py-3 rounded-lg font-bold text-xl hover:bg-green-700 transition-colors">
+                                Confirmar Pedido
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            `;
+            document.getElementById('checkout-form').addEventListener('submit', (e) => {
+                e.preventDefault();
+                const customerName = document.getElementById('customer-name').value;
+                const customerPhone = document.getElementById('customer-phone').value;
+                checkout(customerName, customerPhone);
+            });
+        }
+        
+        function renderAdminPage() {
+            currentPage = 'admin';
+            appContainer.innerHTML = `
+                <div class="p-6">
+                    <h2 class="text-3xl font-bold mb-6 text-gray-800">Área do Lojista</h2>
+                    
+                    <!-- Aba de Gerenciamento de Produtos -->
+                    <div class="bg-gray-50 rounded-xl shadow-lg p-6 mb-8">
+                        <h3 class="text-2xl font-bold mb-4 text-gray-700">Gerenciar Produtos</h3>
+                        <button onclick="showProductForm()" class="mb-4 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors">
+                            Adicionar Novo Produto
+                        </button>
+                        <div class="overflow-x-auto">
+                            <table class="min-w-full bg-white rounded-lg shadow-sm">
+                                <thead>
+                                    <tr class="w-full bg-gray-200 text-gray-600 uppercase text-sm leading-normal">
+                                        <th class="py-3 px-6 text-left">ID</th>
+                                        <th class="py-3 px-6 text-left">Nome</th>
+                                        <th class="py-3 px-6 text-left">Preço</th>
+                                        <th class="py-3 px-6 text-center">Ações</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="text-gray-600 text-sm font-light">
+                                    ${products.map(product => `
+                                        <tr class="border-b border-gray-200 hover:bg-gray-100">
+                                            <td class="py-3 px-6 text-left whitespace-nowrap">${product.id}</td>
+                                            <td class="py-3 px-6 text-left">${product.name}</td>
+                                            <td class="py-3 px-6 text-left">R$ ${product.price.toFixed(2)}</td>
+                                            <td class="py-3 px-6 text-center">
+                                                <div class="flex item-center justify-center space-x-2">
+                                                    <button onclick="editProduct(${product.id})" class="bg-yellow-500 text-white px-3 py-1 rounded-md hover:bg-yellow-600 transition-colors">
+                                                        Editar
+                                                    </button>
+                                                    <button onclick="deleteProduct(${product.id})" class="bg-red-500 text-white px-3 py-1 rounded-md hover:bg-red-600 transition-colors">
+                                                        Remover
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    `).join('')}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Aba de Pedidos Finalizados -->
+                    <div class="bg-gray-50 rounded-xl shadow-lg p-6">
+                        <h3 class="text-2xl font-bold mb-4 text-gray-700">Pedidos Finalizados</h3>
+                        ${orders.length > 0 ? orders.map((order, index) => `
+                            <div class="bg-white rounded-lg shadow-sm p-4 mb-4">
+                                <h4 class="font-bold text-xl mb-2">Pedido #${index + 1}</h4>
+                                <p class="text-gray-700 mb-2">
+                                    <span class="font-semibold">Cliente:</span> ${order.customerName}<br>
+                                    <span class="font-semibold">Telefone:</span> ${order.customerPhone}
+                                </p>
+                                <ul class="list-disc list-inside space-y-1">
+                                    ${order.items.map(item => `
+                                        <li>${item.name} (${item.quantity}x) - R$ ${item.price.toFixed(2)}</li>
+                                    `).join('')}
+                                </ul>
+                                <p class="mt-2 text-lg font-semibold">Total do Pedido: R$ ${order.total.toFixed(2)}</p>
+                            </div>
+                        `).join('') : '<p class="text-center text-gray-500">Nenhum pedido foi finalizado ainda.</p>'}
+                    </div>
+                </div>
+            `;
+        }
+
+        function showProductForm() {
+            let formTitle = editingProduct ? 'Editar Produto' : 'Adicionar Novo Produto';
+            let product = editingProduct || { name: '', price: '', description: '', imageUrl: '' };
+            appContainer.innerHTML = `
+                <h2 class="text-3xl font-bold mb-6 text-gray-800">${formTitle}</h2>
+                <form id="product-form" class="space-y-4">
+                    <div>
+                        <label for="product-name" class="block text-gray-700">Nome do Produto</label>
+                        <input type="text" id="product-name" value="${product.name}" class="w-full mt-1 px-4 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500" required>
+                    </div>
+                    <div>
+                        <label for="product-price" class="block text-gray-700">Preço</label>
+                        <input type="number" step="0.01" id="product-price" value="${product.price}" class="w-full mt-1 px-4 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500" required>
+                    </div>
+                    <div>
+                        <label for="product-description" class="block text-gray-700">Descrição</label>
+                        <textarea id="product-description" class="w-full mt-1 px-4 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500" rows="3" required>${product.description}</textarea>
+                    </div>
+                    <div>
+                        <label for="product-image" class="block text-gray-700">URL da Imagem</label>
+                        <input type="text" id="product-image" value="${product.imageUrl}" class="w-full mt-1 px-4 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500" required>
+                        <small class="text-gray-500">Sugestão: use uma URL de imagem como 'https://placehold.co/400x400'</small>
+                    </div>
+                    <div class="flex space-x-4">
+                        <button type="submit" class="bg-green-600 text-white px-6 py-3 rounded-lg hover:bg-green-700 transition-colors">
+                            Salvar Produto
+                        </button>
+                        <button type="button" onclick="renderAdminPage()" class="bg-gray-400 text-white px-6 py-3 rounded-lg hover:bg-gray-500 transition-colors">
+                            Cancelar
+                        </button>
+                    </div>
+                </form>
+            `;
+            document.getElementById('product-form').addEventListener('submit', (e) => {
+                e.preventDefault();
+                saveProduct();
+            });
+        }
+        
+        // --- Funções de Lógica ---
+
+        function addToCart(productId) {
+            const product = products.find(p => p.id === productId);
+            if (product) {
+                const cartItem = cart.find(item => item.id === productId);
+                if (cartItem) {
+                    cartItem.quantity++;
+                } else {
+                    cart.push({ ...product, quantity: 1 });
+                }
+                updateCartCount();
+                showMessage('Produto Adicionado', `${product.name} foi adicionado ao seu carrinho.`);
+            }
+        }
+
+        function removeFromCart(productId) {
+            cart = cart.filter(item => item.id !== productId);
+            updateCartCount();
+            renderCartPage(); // Atualiza a página do carrinho após remover o item
+        }
+
+        function checkout(customerName, customerPhone) {
+            if (cart.length === 0) {
+                showMessage('Carrinho Vazio', 'Não é possível finalizar a compra com o carrinho vazio.');
+                return;
+            }
+            const orderTotal = cart.reduce((total, item) => total + item.price * item.quantity, 0);
+            orders.push({
+                customerName: customerName,
+                customerPhone: customerPhone,
+                items: [...cart],
+                total: orderTotal,
+                date: new Date().toLocaleString()
+            });
+            cart = []; // Limpa o carrinho
+            updateCartCount();
+            showMessage('Compra Finalizada', 'Sua compra foi enviada para o lojista. Obrigado!');
+            renderHomePage(); // Redireciona para a página inicial
+        }
+
+        function editProduct(productId) {
+            editingProduct = products.find(p => p.id === productId);
+            showProductForm();
+        }
+
+        function deleteProduct(productId) {
+            products = products.filter(p => p.id !== productId);
+            renderAdminPage();
+        }
+
+        function saveProduct() {
+            const name = document.getElementById('product-name').value;
+            const price = parseFloat(document.getElementById('product-price').value);
+            const description = document.getElementById('product-description').value;
+            const imageUrl = document.getElementById('product-image').value;
+            
+            if (editingProduct) {
+                // Editar produto existente
+                const index = products.findIndex(p => p.id === editingProduct.id);
+                if (index !== -1) {
+                    products[index] = { ...products[index], name, price, description, imageUrl };
+                }
+                editingProduct = null;
+                showMessage('Produto Editado', `O produto "${name}" foi atualizado com sucesso.`);
+            } else {
+                // Adicionar novo produto
+                const newProduct = {
+                    id: nextProductId++,
+                    name,
+                    price,
+                    description,
+                    imageUrl
+                };
+                products.push(newProduct);
+                showMessage('Produto Adicionado', `O produto "${name}" foi adicionado ao catálogo.`);
+            }
+
+            renderAdminPage();
+            renderHomePage(); // Garante que a vitrine seja atualizada
+        }
+
+        // --- Event Listeners ---
+
+        showHomeBtn.addEventListener('click', () => {
+            renderHomePage();
+        });
+
+        showCartBtn.addEventListener('click', () => {
+            renderCartPage();
+        });
+
+        showAdminLink.addEventListener('click', () => {
+            adminLoginModal.classList.remove('hidden');
+            adminLoginModal.classList.add('flex');
+        });
+
+        closeModalBtn.addEventListener('click', () => {
+            messageModal.classList.add('hidden');
+            messageModal.classList.remove('flex');
+        });
+
+        confirmAdminLoginBtn.addEventListener('click', () => {
+            if (adminPasswordInput.value === adminPassword) {
+                adminLoginModal.classList.add('hidden');
+                adminLoginModal.classList.remove('flex');
+                adminPasswordInput.value = ''; // Limpa a senha
+                renderAdminPage();
+            } else {
+                showMessage('Acesso Negado', 'Senha incorreta. Por favor, tente novamente.');
+            }
+        });
+
+        cancelAdminLoginBtn.addEventListener('click', () => {
+            adminLoginModal.classList.add('hidden');
+            adminLoginModal.classList.remove('flex');
+            adminPasswordInput.value = ''; // Limpa a senha
+        });
+
+        // Inicializa a aplicação
+        window.onload = function() {
+            renderHomePage();
+            updateCartCount();
+        };
+
+    </script>
+</body>
+</html>
